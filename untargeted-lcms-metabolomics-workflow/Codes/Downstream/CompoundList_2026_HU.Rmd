@@ -1,0 +1,894 @@
+---
+title: "YanCellsLab_CompoundList_Asari_2026"
+author: "HaniUdhani"
+date: "2026-02-05"
+output: pdf_document
+---
+
+#### LIBRARIES
+
+```{r}
+library(data.table)
+library(stringr)
+library(tidyr)
+library(plyr)
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(mixOmics)
+library(factoextra)
+library(corrplot)
+library(RColorBrewer)
+library(circlize)
+library(ggplot2)
+library(gplots)
+library(stringr)
+library(ComplexHeatmap)
+```
+
+#### LOADING FILES
+
+```{r}
+file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026/CompoundList/MEDSUM_Final_Compound_Table_Norm.txt"
+data <- fread(file, sep = "\t", header = TRUE)
+head(data)
+
+# batch_file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari_batch_file_rmvQC1.txt"
+# batch_data <- fread(batch_file, sep ="\t", header = TRUE)
+# #batch_data<-  dplyr::filter(batch_data, grepl('FS_2', Group))
+# head(batch_data)
+
+manifest ="/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026/Metadata.txt"
+
+manifest_data =fread(manifest, sep ="\t", header = TRUE)
+
+```
+
+#### DATA RESHAPE
+
+```{r}
+flipped_dats =data.frame(t(data))
+flipped_dats$File = rownames(flipped_dats)
+flipped_dats = data.frame(flipped_dats)
+#colnames(flipped_dats) =colnames(data_70_rev_log2)
+colnames(flipped_dats) =data$Name
+colnames(flipped_dats)[ncol(flipped_dats)] ="File"
+# colnames(flipped_dats) <- paste(sep = '_', "esi_mz_RT:", as.character(unlist(flipped_dats[1,])))
+# colnames(flipped_dats) <- paste(sep = '_', colnames(flipped_dats), as.character(unlist(flipped_dats[3,])))
+# colnames(flipped_dats) <- paste(sep = '_', colnames(flipped_dats), as.character(unlist(flipped_dats[4,])))
+#colnames(flipped_dats)[which(names(flipped_dats) == flipped_dats[,c(3826)])] <-"File"
+#flipped_dats$FileName<-as.character(flipped_dats[,c(3141)])
+
+data_selection <- flipped_dats[c(10:47),]
+  #merge(batch_data,flipped_dats, by.x =c("File Name") ,by.y = c("FileName"))
+#data_selection<-  dplyr::filter(data_selection, !grepl('NIST', Group))
+#data_selection<-  dplyr::filter(data_selection, !grepl('QC', Group))
+#data_selection$Group <- gsub('.{2}$',"",data_selection$Group)
+#data_selection$Group <- gsub("_2","",data_selection$Group)
+#data_selection$group <- gsub(".*-","",data_selection$Group)
+#data_selection <- data_selection %>% dplyr::select(File,
+ #                                                  starts_with('mz_RT'))
+#data_selection$Group = substr(data_selection$File, 1, 4)
+#data_selection$FileName <- gsub(".*: ","", data_selection$File)
+#data_selection$FileName <- rownames(data_selection)
+names(data_selection) <- iconv(names(data_selection), to = "UTF-8", sub = "")
+data_selection_2 <- data_selection
+
+
+data_selection_2 <- merge(data_selection, manifest_data, by.x =c("File") ,by.y = c("FileName"))
+rownames(data_selection_2) <- data_selection_2$File
+#data_selection_2 <- na.omit(data_selection_2)
+#write.csv(t(data_selection_2),"/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/MedSum_untargeted_Compound_table.txtmerged_Compoundtable_CompoundList.csv")
+```
+
+#### DATA CLEANSING
+
+```{r}
+# retain Compounds with modified-70% of the data
+
+data_cleansing <- data.frame((data_selection_2[,2:677]))
+#data_cleansing <- na.omit(data_cleansing)
+#colnames(data_cleansing) <- NULL
+# data_cleansing_ga <- data_cleansing %>% dplyr::select(contains("Control")) %>%
+#  mutate_all((funs((as.numeric(.))))) %>%
+#   mutate(data_percent=(rowSums(.!=0)/4*100))
+# data_cleansing_gb <- data_cleansing %>% dplyr::select(contains("Transgenic")) %>%
+#  mutate_all((funs((as.numeric(.))))) %>%
+#   mutate(data_percent=(rowSums(.!=0)/4*100))
+# data_cleansing_ab <- merge(data_cleansing_ga, data_cleansing_gb, 
+#                           by = 'row.names', all = TRUE) 
+# 
+# data_cleansing_70 <- data.frame((data_cleansing_ab[(data_cleansing_ab$data_percent.x>=70)        |(data_cleansing_ab$data_percent.y>=70),]))
+
+#write.csv(t(data_cleansing),"/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Analysis/Statistical_Analysis/CompoundList/Analysis/SelectedCompounds_CompoundList.csv")
+# data_cleaned <- dplyr::select(data_cleansing_70,-c("data_percent.x",
+#                     #               "data_percent.x.y","data_percent.y.y",
+#                                                    "data_percent.y"))
+# rownames(data_cleaned) <- data_cleaned$Row.names
+# data_cleaned <- dplyr::select(data_cleaned,-c("Row.names"))
+# data_hm <- data.frame(t(data_cleaned)) %>% mutate_all((funs((as.numeric(.)))))
+# # replace 0's with half of the minimum
+
+data_cleansing <- data_cleansing%>% mutate_all((funs((as.numeric(.)))))
+data_removed <- data_cleansing[,colSums(data_cleansing) == 0]
+data_cleansing <- data_cleansing[,colSums(data_cleansing) > 0]
+# replace 0's with half of the minimum
+data_70_rev <-data.frame(t(apply(t(data_cleansing), 1, function(x) 
+  replace(x, x == 0,as.numeric(min(x[x > 0]))/2))))
+#colnames(data_70_rev) =  colnames(data_cleansing)
+#colnames(data_70_rev) =  data_selection_2$FileName
+
+
+write.csv((data_70_rev),"/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//CompoundList/Selected_Compoundtable_CompoundList.csv")
+```
+
+#### LOG TRANSFORMATION
+
+```{r}
+data_70_rev_log10 <-data_70_rev%>% mutate_all((funs(log10(as.numeric(.)))))
+data_70_rev_log2 <-data_70_rev%>% mutate_all((funs(log2(as.numeric(.)))))
+
+# data_70_rev_log2 = data_70_rev_log2[1:7,]
+```
+
+#### PCA
+
+```{r}
+results <- prcomp(t(data_70_rev_log2), scale = TRUE)
+variance = results$sdev^2 / sum(results$sdev^2)
+names = (rownames(data_70_rev_log2))
+#group = data_selection_2$Group
+  #vapply(strsplit(names,"_"), `[`, 1, FUN.VALUE=character(1))
+# pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/TamucciLab-Study_PCA_CompoundList.pdf", # Directory to save the file in
+#      width = 8, # Width of the plot in inches
+#      height = 8) # Height of the plot in inches
+
+fviz_eig(results, addlabels = TRUE, ggtheme = theme_light(),)
+
+fviz_pca_ind(results,
+             col.ind = "cos2",# Color by the quality of representation
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+             repel = TRUE  ,   # Avoid text overlapping
+             labelsize =2
+)
+
+# fviz_pca_var(results,
+#              col.var = "contrib", # Color by contributions to the PC
+#              gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+#              repel = TRUE     # Avoid text overlapping
+# )
+
+fviz_pca_ind(results,
+             col.ind = as.factor(data_selection_2$Group_Type), # color by groups
+             palette = c("red2","blue3" ,"cyan3", "orange2","gold","purple","pink3","brown4","green4"),
+             label = "none",
+             addEllipses = TRUE, # Concentration ellipses
+             #addEllipses = TRUE, # Conentration ellipses
+             ellipse.type = "confidence",
+             legend.title = "Groups",
+             ggtheme = theme_light(),
+             repel = TRUE,
+             title ="PCA - Group"
+)
+fviz_pca_ind(results,
+             col.ind = as.factor(data_selection_2$Sample_Type), # color by groups
+             palette = c("red","blue" ,"cyan3", "orange","gold"),
+             label = "none",
+             addEllipses = TRUE, # Concentration ellipses
+             #addEllipses = TRUE, # Conentration ellipses
+             ellipse.type = "confidence",
+             legend.title = "Sample",
+             ggtheme = theme_light(),
+             repel = TRUE,
+             title ="PCA - Sample"
+)
+# #fviz_contrib(results, choice = "var", axes = 1:2, top = 100)
+#dev.off()
+
+```
+
+#### HEATMAP
+
+```{r}
+
+heatmap_data <- data.frame(data_70_rev_log2)
+colnames(heatmap_data) <- colnames(data_70_rev_log2)
+name  = colnames(heatmap_data)
+#row.names(heatmap_data) = data_selection_2$Group
+# group = data_selection_2$Group
+# sample = data_selection_2$Sample_Type
+              
+is.na(heatmap_data) <- sapply(heatmap_data, is.infinite)
+
+group  <- (data_selection_2$Group_Type)
+sample <- data_selection_2$Sample_Type
+
+ha <- HeatmapAnnotation(
+  Sample = sample,
+  Group = group,
+  
+  col = list(
+    Sample = c(
+      "NSY" = "red2",
+      "SYN" = "blue3"
+    ),
+    Group = c(
+      "GroupI" = "darkgreen",
+      "GroupII" = "orange4",
+      "GroupIII" = "yellow4"
+    )
+    
+  ),
+  na_col = "black",
+  annotation_name_side = "left"
+)
+
+# pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/TamucciLab-Study_Heatmap_CompoundList.pdf", #Directory you want to save the file in
+#     width = 8, # The width of the plot in inches
+#     height = 50) # The height of the plot in inches
+
+# # Combine the heatmap and the annotation
+Heatmap(as.matrix((heatmap_data)), name = "Expression",
+        clustering_distance_rows = "pearson",
+        clustering_method_rows  = "complete", 
+        top_annotation = ha, width = 1000, height = 3500, show_row_names = FALSE,
+        #column_order = (order(group)),
+        column_names_gp = gpar(fontsize = 6), row_names_gp = gpar(fontsize = 5), 
+        use_raster = FALSE,
+        raster_by_magick = requireNamespace("magick", quietly = TRUE),
+       show_column_names = FALSE
+)
+Heatmap(as.matrix((heatmap_data)), name = "Expression",
+        clustering_distance_rows = "pearson",
+        clustering_method_rows  = "complete", 
+        top_annotation = ha, width = 1000, height = 3500,show_row_names = FALSE,
+        column_order = order(sample,group),
+        column_names_gp = gpar(fontsize = 6), row_names_gp = gpar(fontsize = 5), 
+        use_raster = FALSE,
+        raster_by_magick = requireNamespace("magick", quietly = TRUE),
+       show_column_names = FALSE
+)
+#dev.off()
+```
+
+#### STATISTICAL ANALYSIS (P-value,FDR,logfoldchange)
+```{r}
+library(broom)
+heatmap_data <- data.frame(data_70_rev_log2)
+heatmap_data <- data.frame(t(heatmap_data))
+heatmap_data$Group = data_selection_2$Group_ID
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-II_SYN", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-I_SYN", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(do.call(cbind,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupI_SYNvsGroupII_SYN = statistic,
+         log2fc_GroupI_SYNvsGroupII_SYN = log2fc,
+         p.value_GroupI_SYNvsGroupII_SYN = p.value,
+         FDR_GroupI_SYNvsGroupII_SYN= FDR
+         )
+
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-III_SYN", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-I_SYN", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupI_SYNvsGroupIII_SYN = statistic,
+         log2fc_GroupI_SYNvsGroupIII_SYN = log2fc,
+         p.value_GroupI_SYNvsGroupIII_SYN = p.value,
+         FDR_GroupI_SYNvsGroupIII_SYN= FDR
+         )
+
+G1 = heatmap_data[heatmap_data$Group %like% "Group-II_NSY", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-I_NSY", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupI_NSYvsGroupII_NSY = statistic,
+         log2fc_GroupI_NSYvsGroupII_NSY = log2fc,
+         p.value_GroupI_NSYvsGroupII_NSY = p.value,
+         FDR_GroupI_NSYvsGroupII_NSY= FDR
+         )
+
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-III_NSY", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-I_NSY", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupI_NSYvsGroupIII_NSY = statistic,
+         log2fc_GroupI_NSYvsGroupIII_NSY = log2fc,
+         p.value_GroupI_NSYvsGroupIII_NSY = p.value,
+         FDR_GroupI_NSYvsGroupIII_NSY= FDR
+         )
+
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-I_NSY", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-I_SYN", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupI_SYNvsGroupI_NSY = statistic,
+         log2fc_GroupI_SYNvsGroupI_NSY = log2fc,
+         p.value_GroupI_SYNvsGroupI_NSY = p.value,
+         FDR_GroupI_SYNvsGroupI_NSY= FDR
+         )
+
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-II_NSY", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-II_SYN", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupII_SYNvsGroupII_NSY = statistic,
+         log2fc_GroupII_SYNvsGroupII_NSY = log2fc,
+         p.value_GroupII_SYNvsGroupII_NSY = p.value,
+         FDR_GroupII_SYNvsGroupII_NSY= FDR
+         )
+
+#heatmap_data$Sub_group = sub_group
+G1 = heatmap_data[heatmap_data$Group %like% "Group-III_NSY", ]
+G2 = heatmap_data[heatmap_data$Group %like% "Group-III_SYN", ]
+
+set_4 =data.frame((merge(t(G1[1:676]),t(G2[1:676]), by="row.names")))
+set_4 = set_4 %>% column_to_rownames(var="Row.names")
+group4 = c(G1$Group,G2$Group)
+
+results <- data.frame(Row = row.names(set_4), p.value = NA, FDR = NA)
+# Loop through each row and perform ANOVA
+for (i in 1:nrow(set_4)) {
+  # Prepare data for ANOVA: drop row names and create a data frame
+  current_data <- data.frame(Value = as.numeric(set_4[i, ]), Group = group4)
+  
+  # Perform ANOVA
+  anova_result <- aov(Value ~ Group, data = current_data)
+
+  # Extract p-value from the ANOVA summary
+  p_value <- summary(anova_result)[[1]][["Pr(>F)"]][1]
+  statistic <- summary(anova_result)[[1]][["F value"]][1]
+  # Store p-value in the results data frame
+  results$p.value[i] <- p_value
+  results$statistic[i] <- statistic
+}
+# Adjust p-values using B-H method
+results$FDR <- p.adjust(results$p.value, method = "BH")
+# Calculate log2fc
+results$log2fc = rowMeans(t(G2[1:676]))-rowMeans(t(G1[1:676]))
+# View results
+result <- data.frame(cbind(result,results[,c("statistic","log2fc","p.value","FDR")]))
+result <- result %>%
+  rename(t.value_GroupIII_SYNvsGroupIII_NSY = statistic,
+         log2fc_GroupIII_SYNvsGroupIII_NSY = log2fc,
+         p.value_GroupIII_SYNvsGroupIII_NSY = p.value,
+         FDR_GroupIII_SYNvsGroupIII_NSY= FDR
+         )
+
+rownames(result) = data$Name
+write.csv(result, "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//CompoundList/TamucciLab-Study_Statistical_Analysis_CompoundList_7groups.csv", row.names=TRUE)
+```
+
+#### METABOLITES LIST - SIGNIFICANT by FC or Pvalue
+
+```{r}
+metabolites<- (result)
+rownames(metabolites) = rownames(data_70_rev_log2)
+sig <- metabolites [ abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 | abs(metabolites$p.value_GroupI_SYNvsGroupII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupIII_SYN) > 0.693 | abs(metabolites$p.value_GroupI_SYNvsGroupIII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupII_NSY) > 0.693 | abs(metabolites$p.value_GroupI_NSYvsGroupII_NSY) < 0.05  |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupIII_NSY) > 0.693 | abs(metabolites$p.value_GroupI_NSYvsGroupIII_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupI_NSY) > 0.693 | abs(metabolites$p.value_GroupI_SYNvsGroupI_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupII_SYNvsGroupII_NSY) > 0.693 | abs(metabolites$p.value_GroupII_SYNvsGroupII_NSY) < 0.05|
+                       abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 | abs(metabolites$p.value_GroupIII_SYNvsGroupIII_NSY) < 0.05 ,]
+
+# sig_pval <- metabolites [#abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 | 
+#   abs(metabolites$p.value_GroupI_SYNvsGroupII_SYN) < 0.05 
+#                     ,]
+
+sig_fc_pval <- metabolites [ abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupIII_SYN) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupIII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupII_NSY) > 0.693 & abs(metabolites$p.value_GroupI_NSYvsGroupII_NSY) < 0.05  |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupIII_NSY) > 0.693 & abs(metabolites$p.value_GroupI_NSYvsGroupIII_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupI_NSY) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupI_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupII_SYNvsGroupII_NSY) > 0.693 & abs(metabolites$p.value_GroupII_SYNvsGroupII_NSY) < 0.05|
+                       abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 & abs(metabolites$p.value_GroupIII_SYNvsGroupIII_NSY) < 0.05 ,]
+
+# sig_FDR <- metabolites [#abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 | 
+#   abs(metabolites$FDR_GroupI_SYNvsGroupII_SYN) < 0.05 
+#                     ,]
+
+sig_fc_FDR <- metabolites [ abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 & abs(metabolites$FDR_GroupI_SYNvsGroupII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupIII_SYN) > 0.693 & abs(metabolites$FDR_GroupI_SYNvsGroupIII_SYN) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupII_NSY) > 0.693 & abs(metabolites$FDR_GroupI_NSYvsGroupII_NSY) < 0.05  |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupIII_NSY) > 0.693 & abs(metabolites$FDR_GroupI_NSYvsGroupIII_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupI_NSY) > 0.693 & abs(metabolites$FDR_GroupI_SYNvsGroupI_NSY) < 0.05 |
+                       abs(metabolites$log2fc_GroupII_SYNvsGroupII_NSY) > 0.693 & abs(metabolites$FDR_GroupII_SYNvsGroupII_NSY) < 0.05|
+                       abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 & abs(metabolites$FDR_GroupIII_SYNvsGroupIII_NSY) < 0.05 ,]
+
+# 
+# sig_pval1 <- metabolites [#abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 | 
+#   abs(metabolites$p.value_GroupI_SYNvsGroupII_SYN) < 0.01
+#   ,]
+
+sig_fc_pval1 <-metabolites [ abs(metabolites$log2fc_GroupI_SYNvsGroupII_SYN) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupII_SYN) < 0.01 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupIII_SYN) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupIII_SYN) < 0.01 |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupII_NSY) > 0.693 & abs(metabolites$p.value_GroupI_NSYvsGroupII_NSY) < 0.01  |
+                       abs(metabolites$log2fc_GroupI_NSYvsGroupIII_NSY) > 0.693 & abs(metabolites$p.value_GroupI_NSYvsGroupIII_NSY) < 0.01 |
+                       abs(metabolites$log2fc_GroupI_SYNvsGroupI_NSY) > 0.693 & abs(metabolites$p.value_GroupI_SYNvsGroupI_NSY) < 0.01 |
+                       abs(metabolites$log2fc_GroupII_SYNvsGroupII_NSY) > 0.693 & abs(metabolites$p.value_GroupII_SYNvsGroupII_NSY) < 0.01 |
+                       abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 & abs(metabolites$p.value_GroupIII_SYNvsGroupIII_NSY) < 0.01 ,]
+
+sig_group <- metabolites [ abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 &
+  abs(metabolites$p.value_GroupIII_SYNvsGroupIII_NSY) < 0.05,]# |
+                       # abs(metabolites$log2fc_GroupI_SYNvsGroupIII_SYN) > 0.693 & abs(metabolites$FDR_GroupI_SYNvsGroupIII_SYN) < 0.01 |
+                       # abs(metabolites$log2fc_GroupI_NSYvsGroupII_NSY) > 0.693 & abs(metabolites$FDR_GroupI_NSYvsGroupII_NSY) < 0.01 |
+                       # abs(metabolites$log2fc_GroupI_NSYvsGroupIII_NSY) > 0.693 & abs(metabolites$FDR_GroupI_NSYvsGroupIII_NSY) < 0.01 |
+                       # abs(metabolites$log2fc_GroupI_SYNvsGroupI_NSY) > 0.693 & abs(metabolites$FDR_GroupI_SYNvsGroupI_NSY) < 0.01 |
+                       # abs(metabolites$log2fc_GroupII_SYNvsGroupII_NSY) > 0.693 & abs(metabolites$FDR_GroupII_SYNvsGroupII_NSY) < 0.01|
+                       # abs(metabolites$log2fc_GroupIII_SYNvsGroupIII_NSY) > 0.693 & abs(metabolites$FDR_GroupIII_SYNvsGroupIII_NSY) < 0.01 ,]
+
+rownames(data_70_rev_log2)= data$Name
+data_70_rev_log2$annotation = data$level
+mer<- merge(sig_group,(data_70_rev_log2), by = 'row.names', all = TRUE)
+mer <- na.omit(mer)
+mer = mer%>%filter(annotation==1)
+mer = mer %>% arrange(p.value_GroupII_SYNvsGroupII_NSY)
+
+
+# mer<- merge(sig_fc_FDR,(data_70_rev_log2), by = 'row.names', all = TRUE)
+# mer <- na.omit(mer)
+# rownames(mer) <- mer$Row.names
+#xwrite.csv(sig, "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/TamucciLab-Study_StatisticallySignificantpvalorfc_CompoundList_1group.csv", row.names=TRUE)
+#write.csv(sig_fc_FDR, "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/TamucciLab-Study_StatisticallySignificantpvalandfc_CompoundList_top19.csv", row.names=TRUE)
+```
+
+#### HEATMAP - SIGNIFICANT METABOLITES
+
+```{r}
+#fig.width=10,fig.height=12}
+heatmap_data <- data.frame(mer[1:100,30:67])
+rownames(heatmap_data) <- mer$Row.names[1:100]
+heatmap_data <- heatmap_data %>% mutate_all(as.numeric)
+
+# keep <- data_selection_2$Group_ID #%in% c("Group-III_SYN", "Group-III_NSY")
+# 
+# heatmap_data <- heatmap_data[, keep]
+# metadata_sub <- data_selection_2[keep, ]
+# 
+# heatmap_data[!is.finite(as.matrix(heatmap_data))] <- 0
+# heatmap_data <- heatmap_data[apply(heatmap_data, 1, function(x) sd(x, na.rm = TRUE) > 0), ]
+# group  <- as.vector(metadata_sub$Group_Type)
+# sample <- as.vector(metadata_sub$Sample_Type)
+
+ha <- HeatmapAnnotation(
+  Sample = sample,
+  Group = group,
+  
+  col = list(
+    Sample = c(
+      "NSY" = "red2",
+      "SYN" = "blue3"
+    ),
+    Group = c(
+      "Group-I" = "darkgreen",
+      "Group-II" = "orange4",
+      "Group-III" = "yellow4"
+    )
+    
+  ),
+  na_col = "black",
+  annotation_name_side = "left"
+)
+
+
+# pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Asari/CompoundList/CompoundList/TamucciLab-Study_Heatmap_CompoundList_significant.pdf", #Directory you want to save the file in
+#     width = 8, # The width of the plot in inches
+#     height = 50) # The height of the plot in inches
+
+# # Combine the heatmap and the annotation
+
+# # Combine the heatmap and the annotation
+Heatmap(as.matrix((heatmap_data)), name = "Expression",
+        clustering_distance_rows = "pearson",
+        clustering_method_rows  = "complete", 
+        #show_heatmap_legend = FALSE,
+        row_labels =str_sub(rownames(heatmap_data),1,50),
+        #column_labels=sapply(strsplit(rownames(heatmap_data),","), `[`, 3),
+        top_annotation = ha, width = 1000, height = 3500,show_row_names = FALSE,
+        #column_order = order(group),
+        column_names_gp = gpar(fontsize = 7), row_names_gp = gpar(fontsize = 7), 
+        use_raster = FALSE,
+        raster_by_magick = requireNamespace("magick", quietly = TRUE),
+        show_column_names = FALSE
+)
+
+
+#draw(htmp)#, heatmap_legend_side="bottom",  annotation_legend_side="bottom",
+          # legend_grouping = "original")
+
+htmp = Heatmap(as.matrix((heatmap_data)), name = "Expression",
+        clustering_distance_rows = "pearson",
+        clustering_method_rows  = "complete", 
+        #show_heatmap_legend = FALSE,
+        row_labels =str_sub(rownames(heatmap_data),1,50),
+        #column_labels=sapply(strsplit(rownames(heatmap_data),","), `[`, 3),
+        top_annotation = ha, width = 1000, height = 3500,show_row_names = FALSE,
+        column_order = order(sample,group),
+        column_names_gp = gpar(fontsize = 7), row_names_gp = gpar(fontsize = 7), 
+        use_raster = FALSE,
+        raster_by_magick = requireNamespace("magick", quietly = TRUE),
+        show_column_names = FALSE
+)
+draw(htmp)
+#dev.off()
+```
+
+
+#### PCA - SIGNIFICANT METABOLITES
+
+```{r}
+results <- prcomp(t(heatmap_data), scale = TRUE)
+variance = results$sdev^2 / sum(results$sdev^2)
+
+# pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Asari/CompoundList/CompoundList/TamucciLab-Study_PCA_CompoundList.pdf.pdf", # Directory to save the file in
+    # width = 6, # Width of the plot in inches
+    # height = 6) # Height of the plot in inches
+
+fviz_eig(results, addlabels = TRUE)
+
+fviz_pca_ind(results,
+             col.ind = "cos2",# Color by the quality of representation
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+             #repel = TRUE  ,   # Avoid text overlapping
+             labelsize =0
+)
+
+# fviz_pca_var(results,
+#              col.var = "contrib", # Color by contributions to the PC
+#              gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+#             # repel = TRUE   ,
+#              labelsize=0# Avoid text overlapping
+# )
+
+# fviz_pca_ind(results,
+#              col.ind = data_selection_2$Group, # color by groups
+#              palette = c("red",  "blue" ,"green", "purple"),
+#              label = "none",
+#              addEllipses = TRUE, # Conentration ellipses
+#              #addEllipses = TRUE, # Conentration ellipses
+#              ellipse.type = "confidence",
+#              legend.title = "Groups",
+#              ggtheme = theme_light(),
+#              repel = TRUE,
+#              title ="PCA - Groups"
+# )
+
+# dev.off()
+```
+
+
+### ENHANCED VOLCANO PLOT
+
+```{r,fig.width=8, fig.height=8}
+library(EnhancedVolcano)
+#pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//Asari/CompoundList/TamucciLab-Study_VolcanoPlot_FeatureList.pdf",   width=8, height =8   )
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-I_SYN vs Group-II_SYN',
+                lab = row.names(result),
+                x = 'log2fc_GroupI_SYNvsGroupII_SYN',
+                y = 'p.value_GroupI_SYNvsGroupII_SYN',
+                #xlim = c(-6,6),
+                ylim = c(0,8.5),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-I_SYN vs Group-III_SYN',
+                lab = row.names(result),
+                x = 'log2fc_GroupI_SYNvsGroupIII_SYN',
+                y = 'p.value_GroupI_SYNvsGroupIII_SYN',
+                #xlim = c(-6,6),
+                ylim = c(0,18.5),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-I_NSY vs Group-II_NSY',
+                lab = row.names(result),
+                x = 'log2fc_GroupI_NSYvsGroupII_NSY',
+                y = 'p.value_GroupI_NSYvsGroupII_NSY',
+                #xlim = c(-6,6),
+                ylim = c(0,20),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-I_NSY vs Group-III_NSY',
+                lab = row.names(result),
+                x = 'log2fc_GroupI_NSYvsGroupIII_NSY',
+                y = 'p.value_GroupI_NSYvsGroupIII_NSY',
+                #xlim = c(-6,6),
+                ylim = c(0,15),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-I_SYN vs Group-I_NSY',
+                lab = row.names(result),
+                x = 'log2fc_GroupI_SYNvsGroupI_NSY',
+                y = 'p.value_GroupI_SYNvsGroupI_NSY',
+                #xlim = c(-6,6),
+                ylim = c(0,18.5),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-II_SYN vs Group-II_NSY',
+                lab = row.names(result),
+                x = 'log2fc_GroupII_SYNvsGroupII_NSY',
+                y = 'p.value_GroupII_SYNvsGroupII_NSY',
+                #xlim = c(-6,6),
+                ylim = c(0,22.5),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+EnhancedVolcano(result,subtitle = 'FeatureList : Group-III_SYN vs Group-III_NSY',
+                lab = row.names(result),
+                x = 'log2fc_GroupIII_SYNvsGroupIII_NSY',
+                y = 'p.value_GroupIII_SYNvsGroupIII_NSY',
+                #xlim = c(-6,6),
+                ylim = c(0,23.5),
+                pointSize = 1, labSize = 0, pCutoff =0.05, FCcutoff = 0.693,
+                gridlines.major = TRUE,
+    gridlines.minor = FALSE,
+    border = 'full',
+    borderWidth = 1.0,
+    borderColour = 'black')
+
+
+#dev.off()
+```
+
+#### METABOLITE EXPRESSION AGAINST TIME 
+```{r}
+metabolites_all <- merge(metabolites,t(data_70_rev_log2), by = 'row.names', all = TRUE)
+metabolites_all <- na.omit(metabolites_all)
+rownames(metabolites_all) <- metabolites_all$Row.names
+mer2 <- metabolites_all %>%
+  separate(Row.names, c("remove_1", "remove_2", "mz", "time"), "_") 
+mer2 <- mer2 %>% dplyr::select(-contains(c('remove')))
+
+# Add a column to the data frame to specify if they are UP- or DOWN- regulated (log2fc respectively positive or negative)
+mer2$Expression <- "NO"
+# if log2Foldchange > 0.6 and pvalue < 0.05, set as "UP"
+mer2$Expression[
+ # (mer2$log2fc_Group B_vs_Obesity) > 0.693 & (mer2$p.value_Group B_vs_Obesity) < 0.05 #|
+                      (mer2$log2fc_GroupB_vs_GroupA) > 0.693 & (mer2$p.value_GroupB_vs_GroupA) < 0.05 #|
+                      # (mer2$log2fc_GroupB_vs_GroupA) > 0.693 & (mer2$p.value_GroupB_vs_GroupA) < 0.05 |
+                      # (mer2$log2fc_PreDiabetesvsTreatedDiabetes) > 0.693 & (mer2$p.value_PreDiabetesvsTreatedDiabetes) < 0.05 |
+                      # (mer2$log2fc_PreDiabetesvsUntreatedDiabetes) > 0.693 & (mer2$p.value_PreDiabetesvsUntreatedDiabetes) < 0.05 |
+                      # (mer2$log2fc_TreatedDiabetesvsUntreatedDiabetes) > 0.693 & (mer2$p.value_TreatedDiabetesvsUntreatedDiabetes) < 0.05 
+                ] <- "UP"
+# if log2Foldchange < -0.6 and pvalue < 0.05, set as "DOWN"
+ mer2$Expression[
+   #(mer2$log2fc_Group B_vs_Obesity) < -0.693 & (mer2$p.value_Group B_vs_Obesity) < 0.05 #|
+                      (mer2$log2fc_GroupB_vs_GroupA) < -0.693 & (mer2$p.value_GroupB_vs_GroupA) < 0.05 #|
+#                       (mer2$log2fc_GroupB_vs_GroupA) < -0.693 & (mer2$p.value_GroupB_vs_GroupA) < 0.05 |
+#                       (mer2$log2fc_PreDiabetesvsTreatedDiabetes) < -0.693 & (mer2$p.value_PreDiabetesvsTreatedDiabetes) < 0.05 |
+#                       (mer2$log2fc_PreDiabetesvsUntreatedDiabetes) < -0.693 & (mer2$p.value_PreDiabetesvsUntreatedDiabetes) < 0.05 |
+#                       (mer2$log2fc_TreatedDiabetesvsUntreatedDiabetes) < -0.693 & (mer2$p.value_TreatedDiabetesvsUntreatedDiabetes) < 0.05
+                ] <- "DOWN"
+# Explore a bit
+head(mer2[order(mer2$p.value_GroupB_vs_GroupA) & mer2$Expression == 'DOWN', ])
+mer2$title <- "CompoundList +"
+
+#plot
+ggplot(mer2, aes(x=time, y=-log10(p.value_GroupB_vs_GroupA), col = Expression)) +
+  geom_hline(yintercept = -log10(0.05), col = "grey60", linetype = 'dashed') +
+  scale_color_manual("",values = c("blue", "grey60", "red"), 
+                     labels = c("lower", "ns", "higher")) + 
+  geom_point(alpha =0.55) + 
+  xlab("time") + 
+  ylab("-log10(pval)") +
+  facet_wrap(~title) + 
+  theme_bw() +
+  theme(axis.text.x=element_blank(), #remove x axis labels
+        axis.ticks.x=element_blank(), #remove x axis ticks
+        #axis.text.y=element_blank(),  #remove y axis labels
+        #axis.ticks.y=element_blank()  #remove y axis ticks
+        panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank(),
+        plot.background = element_rect(color="NA", fill ="NA"),
+        legend.key=element_blank(),
+        legend.position = "bottom")
+
+```
+
+#### TREND ANALYSIS
+```{r, fig.width=10}
+# trend <- data.frame(t(metabolites_all))
+# trend <- trend[6:140,]
+trend <- data.frame(t(mer2[1:308,7:45]))
+#colnames(trend) <- names(data_70_subset)
+trend$group_id <-manifest_data$Group
+trend$id <- rownames(trend)
+trend$number <-sub("\\-.*", "", rownames(data_70_rev)) 
+df <- reshape2::melt(trend, id.vars=c('id','group_id','number'))
+
+ggplot(df,aes(x=number,y=value,colour=variable,group=variable)) + geom_line(linewidth = 1, alpha = 0.05)+geom_point(size=2)+theme_bw()  + facet_grid(group_id ~ .)+theme(legend.position = "none", axis.title.x = element_text(size=20), axis.title.y = element_text(size=20), strip.text.y = element_text(size = 20), axis.text.x = element_text(size=0))+
+xlab("Sample ID") +
+  ylab("Abundance")
+
+```
+
+

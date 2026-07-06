@@ -1,0 +1,30 @@
+project_name: C18negE5
+
+mz_tolerance_ppm: 5
+mode: neg
+
+# Below rarely modified
+multicores: 16
+outdir: output
+database_mode: auto
+
+# chromatogram and peak parameters
+autoheight: true
+gaussian_shape: 0.5
+peak_area: auc
+min_intensity_threshold: 100000
+min_peak_height: 100000
+min_timepoints: 3
+signal_noise_ratio: 3
+wlen: 30
+
+# retention time alignment
+reference: null
+rt_align_method: lowess
+num_lowess_iterations: 3
+peak_number_rt_calibration: 5
+rt_align_on: true
+rtime_tolerance: 30
+#max_retention_shift:10
+return_sample: true
+#build_index_from_scratch: True

@@ -1,0 +1,176 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+### Plot the pathway analysis results from metaboanalyst 
+
+Using the pathway analysis results downloaded from MetaboAnalyst, we will create a bubble plot to visualize the results. For this, we will use the file called "mummichog_pathway_enrichment.csv" file in the Download folder. The columns we will use and their descriptions are: 
+
+`name` pathway names    
+`Pathway total` the total pathway size in the database    
+`Hits.total` the total number of features from the reference list that were mapped to members of the pathway   
+`Hits.sig` the total number of significantly different features that were mapped on the pathway (determined by the p-value cut-off defined earlier)   
+`Expected` the number of hits expected by random chance   
+`FET` the p-value determined through Fisher's exact test or the hypergeometric test     
+`EASE` score determined by the algorithm, a variant of the FET p-value   
+`Fisher` the Fisher-adjusted p-value (for permutations)     
+More information on the output can be found in the [FAQ section](https://shuzhao-li.github.io/mummichog.org/old_v1.html) of mummichog.org. 
+
+```{r pathway analysis results}
+compounds <- read_csv("/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/ShirleyYan_2026/CellSamples/Asari/FunctionalAnalysis/NSYvsSYNfeature//mummichog_matched_compound_all.csv") #%>% 
+    #dplyr::rename(name = 1)
+
+pathways <- read_csv("/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/ShirleyYan_2026/CellSamples/Asari/FunctionalAnalysis/NSYvsSYNfeature//mummichog_pathway_enrichment_mummichog.csv") %>% 
+    dplyr::rename(name = 1)
+pathways %>% head()
+
+stats <- read_csv("/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/ShirleyYan_2026/CellSamples/Asari/FeatureList/YanCellsLab-Study_Stats_all.csv")
+
+```
+
+
+To create the bubble plot, we use the FET p-value and indicate pathway enrichment as the ratio between `Hits.sig` and `Expected` number of hits.  
+
+
+```{r plot pathway analysis results, fig.width=4, fig.height=3.5}
+library(tidyverse)
+
+plot.mcg_all <- pathways %>% 
+    dplyr::mutate(logp = -log10(`P(Fisher)`)) %>% 
+   # dplyr::filter(logp > 0.6) %>% 
+   # dplyr::filter(`Pathway total` > 1) %>% 
+    dplyr::mutate(label = paste0(name, " (", Hits.sig, "/", `Pathway total`, ")")) 
+
+plot.mcg <- pathways %>% 
+    dplyr::mutate(logp = -log10(`P(Fisher)`)) %>% 
+    dplyr::filter(logp > -log10(0.07)) %>% 
+    dplyr::filter(`Pathway total` > 1) %>% 
+    dplyr::mutate(label = paste0(name, " (", Hits.sig, "/", `Pathway total`, ")")) 
+
+split_dataframes <- plot.mcg %>%
+  # Use rowwise to keep the rows as context for `mutate`
+  rowwise() %>%
+  # Separate the `cpd.hits` lists into multiple rows
+  mutate(hits = str_split(cpd.hits, ';')) %>%
+  unnest(hits) %>%
+  dplyr::select(label, hits, )
+
+# Create a list of dataframes, each corresponding to unique original_row
+dataframe_list <- split_dataframes %>%
+  group_split(label)
+# Extract the unique labels while maintaining the order from plot.mcg
+unique_labels <- unique(plot.mcg$label)
+
+# Reorder the dataframe_list based on unique_labels
+# Using match to reorder based on the labels in unique_labels
+dataframe_list <- dataframe_list[match(unique_labels, sapply(dataframe_list, function(x) x$label[1]))]
+# Optional: Name the dataframes in the list for easy access
+names(dataframe_list) <- plot.mcg$label
+```
+
+<!-- ### Heatmap  -->
+<!-- We can create a heatmap using the top 25 features with annotations associated with exposure to DDT. We will use the standardized abundance values and use annotations for the features, determined using xMSannotator. -->
+
+<!-- ```{r heatmap} -->
+<!-- heatmat <- read_tsv("data/hilpos_top25_annotated_heatmap.txt") -->
+
+<!-- heat.plot <- heatmat %>%  -->
+<!--     t() %>%  -->
+<!--     as.data.frame() %>%  -->
+<!--     row_to_names(1) %>%  -->
+<!--     rownames_to_column(var = "group") %>%  -->
+<!--     separate(group, into = c("strain", "trt", "rep"), remove = FALSE) %>%  -->
+<!--     gather(key = "metabolite", value = "intensity", - group, -strain, -trt, -rep) %>%  -->
+<!--     mutate_at("intensity", as.character) %>%  -->
+<!--     mutate_at("intensity", as.numeric)  -->
+
+<!-- heat.plot$trt <- factor(heat.plot$trt, levels = c("DMSO", "DDT"))  -->
+<!-- heat.plot$strain <- factor(heat.plot$strain, levels = c("N2", "BR5271", "BR5270"))  -->
+
+<!-- strain.labs = c("Control", "Non-agg", "Agg") -->
+<!-- names(strain.labs) <- c("N2", "BR5271", "BR5270") -->
+
+<!-- heat.plot %>%  -->
+<!--     ggplot(aes(x = rep, y = metabolite)) + -->
+<!--     geom_tile(aes(fill = intensity), color = "white") + -->
+<!--     theme_bw() + -->
+<!--     facet_grid(~trt+strain, scales = "free_x", labeller = labeller(strain = strain.labs)) + -->
+<!--     scale_fill_gradient2(high = "red", low = "blue", mid = "white") + -->
+<!--     theme(strip.background = element_rect(color="black", fill="white", size=1.5, -->
+<!--                                           linetype="solid"), -->
+<!--           legend.position = "right") + -->
+<!--     labs(x = "", y = "", fill = "")  -->
+<!-- ``` -->
+_______________________________________________________________________________
+
+
+
+```{r}
+# Create a function to find hits in the Empirical.Compound column of compounds
+# Step 1: Define the function to find hits
+find_hits <- function(df) {
+  df %>%
+    # Check if each cpd_hits matches any Empirical.Compound in the compounds dataframe
+    mutate(hit_found = hits %in% compounds$Empirical.Compound) %>%
+    left_join(compounds, by = c("hits" = "Empirical.Compound")) %>%
+   dplyr::select(-hit_found)
+}
+
+# Step 2: Define a function to merge with the stats dataframe based on mass and retention time
+merge_with_stats <- function(df) {
+  df %>%
+    # Join the stats dataframe based on Query.Mass and Retention.Time
+    left_join(stats, by = c("Query.Mass" = "mz", "Retention.Time" = "rtime"))
+}
+
+# Step 3: Apply the functions to each dataframe in the list sequentially
+hits_list <- dataframe_list %>%
+  # First apply find_hits
+  purrr::map(find_hits) %>%
+  # Then apply merge_with_stats
+  purrr::map(merge_with_stats)
+
+# Step 4: Optional - Name the list for clarity
+names(hits_list) <- paste0(names(dataframe_list))
+
+# Step 5: Viewing the results of the first merged hits dataframe, if any exist
+print(hits_list[[1]])
+
+```
+
+```{r}
+library(openxlsx)
+
+# Create a new workbook
+wb <- createWorkbook()
+
+# File path for saving the workbook
+file_path <- "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/ShirleyYan_2026/CellSamples/Asari/FunctionalAnalysis/NSYvsSYNfeature/pathway_regulation_data.xlsx"
+
+# Ensure the directory exists before proceeding
+for (i in seq_along(hits_list)) {
+  # Get the name for the current dataframe from the names of dataframe_list
+  base_sheet_name <- names(dataframe_list)[i]
+  base_sheet_name <- substr(base_sheet_name, 6, 35)  # Truncate to max 31 characters
+  
+  # Replace any invalid characters for Excel sheet names
+  base_sheet_name <- gsub("[\\/:*?\"<>|]", "_", base_sheet_name)
+
+  # Add a worksheet with the cleaned base sheet name
+  addWorksheet(wb, base_sheet_name)
+  
+  # Ensure data integrity: Remove any problematic columns or entries from hits_list[[i]]
+  cleaned_data <- hits_list[[i]] %>%
+    rename_with(~ gsub("[\\/:*?\"<>|]", "_", .))  # Clean column names
+
+  # Write data to the new sheet
+  writeData(wb, sheet = base_sheet_name, cleaned_data)
+}
+
+
+# Save the workbook to a file
+saveWorkbook(wb, file = file_path, overwrite = TRUE)
+cat("Workbook saved successfully as:", file_path, "\n")
+
+```
+

@@ -1,0 +1,123 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+### Plot the pathway analysis results from metaboanalyst 
+
+Using the pathway analysis results downloaded from MetaboAnalyst, we will create a bubble plot to visualize the results. For this, we will use the file called "mummichog_pathway_enrichment.csv" file in the Download folder. The columns we will use and their descriptions are: 
+
+`name` pathway names    
+`Pathway total` the total pathway size in the database    
+`Hits.total` the total number of features from the reference list that were mapped to members of the pathway   
+`Hits.sig` the total number of significantly different features that were mapped on the pathway (determined by the p-value cut-off defined earlier)   
+`Expected` the number of hits expected by random chance   
+`FET` the p-value determined through Fisher's exact test or the hypergeometric test     
+`EASE` score determined by the algorithm, a variant of the FET p-value   
+`Gamma` the gamma-adjusted p-value (for permutations)     
+More information on the output can be found in the [FAQ section](https://shuzhao-li.github.io/mummichog.org/old_v1.html) of mummichog.org. 
+
+```{r pathway analysis results}
+pathways <- read_csv("/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2026/Yan_June2026//FunctionalAnalysis/Group3SYNvsGroup3NSY//mummichog_pathway_enrichment_mummichog.csv") %>% 
+    dplyr::rename(name = 1)
+
+pathways %>% head()
+
+```
+
+
+To create the bubble plot, we use the FET p-value and indicate pathway enrichment as the ratio between `Hits.sig` and `Expected` number of hits.  
+
+
+```{r plot pathway analysis results, fig.width=8, fig.height=10.5}
+plot.mcg_all <- pathways %>% 
+    dplyr::mutate(logp = -log10(`P(Gamma)`)) %>% 
+   # dplyr::filter(logp > 0.6) %>% 
+   # dplyr::filter(`Pathway total` > 1) %>% 
+    dplyr::mutate(label = paste0(name, " (", Hits.sig, "/", `Pathway total`, ")")) 
+
+plot.mcg <- pathways %>% 
+    dplyr::mutate(logp = -log10(`P(Gamma)`)) %>% 
+    dplyr::filter(logp > -log10(0.05)) %>% 
+    dplyr::filter(`Pathway total` > 1) %>% 
+    dplyr::mutate(label = paste0(name, " (", Hits.sig, "/", `Pathway total`, ")")) 
+
+# pdf(file = "/Users/hu2140/Downloads/LC-MS/LC-MS_internal/2025/ThakerLab/Analysis/Functional_Analysis/Obesity_vs_HealthyControl/pathway_enrichment.pdf",   width=8, height =10   )
+
+plot.mcg_all %>% 
+    ggplot(aes(x=logp, y = reorder(label, logp), color = Hits.sig/Expected)) +
+    geom_point(alpha=0.7, size = 3) +
+    scale_color_gradient(low="orange2", high="darkred")+
+    xlab("-log10(p-value)") +
+    ylab("") +
+    ggtitle("Functional Analysis - All pathways\n( Group: Group-III_SYN vs Group-III_NSY )")+
+  geom_vline(xintercept = -log10(0.05), col = "black", linetype = 'dashed') +
+    labs(col = "Enrichment")+
+    theme_bw() +
+    theme(title = element_text(size = 10, face="bold"),
+      axis.text=element_text(size=8), 
+          axis.title=element_text(size=10),
+          strip.text = element_text(size=10),
+          legend.text=element_text(size=10),
+          legend.title=element_text(size=10),
+          legend.position="bottom",
+          panel.grid.minor = element_blank() ) 
+    
+plot.mcg %>% 
+    ggplot(aes(x=logp, y = reorder(label, logp), color = Hits.sig/Expected)) +
+    geom_point(alpha=0.7, size = 5) +
+    scale_color_gradient(low="orange2", high="darkred")+
+    xlab("-log10(p-value)") +
+    ylab("") + labs(col = "Enrichment") +
+  geom_vline(xintercept = -log10(0.05), col = "black", linetype = 'dashed') +
+    ggtitle("Functional Analysis: Significant pathways\n( Group: Group-III_SYN vs Group-III_NSY )")+
+    theme_bw() +
+    theme(title = element_text(size = 10, face="bold"),
+      axis.text=element_text(size=10), 
+          axis.title=element_text(size=10),
+          strip.text = element_text(size=10),
+          legend.text=element_text(size=8),
+          legend.title=element_text(size=10),
+          legend.position="bottom",
+          panel.grid.minor = element_blank() )
+      #panel.grid.major = element_blank()+
+       # panel.background = element_blank()) 
+      
+    
+
+#dev.off()
+```
+
+<!-- ### Heatmap  -->
+<!-- We can create a heatmap using the top 25 features with annotations associated with exposure to DDT. We will use the standardized abundance values and use annotations for the features, determined using xMSannotator. -->
+
+<!-- ```{r heatmap} -->
+<!-- heatmat <- read_tsv("data/hilpos_top25_annotated_heatmap.txt") -->
+
+<!-- heat.plot <- heatmat %>%  -->
+<!--     t() %>%  -->
+<!--     as.data.frame() %>%  -->
+<!--     row_to_names(1) %>%  -->
+<!--     rownames_to_column(var = "group") %>%  -->
+<!--     separate(group, into = c("strain", "trt", "rep"), remove = FALSE) %>%  -->
+<!--     gather(key = "metabolite", value = "intensity", - group, -strain, -trt, -rep) %>%  -->
+<!--     mutate_at("intensity", as.character) %>%  -->
+<!--     mutate_at("intensity", as.numeric)  -->
+
+<!-- heat.plot$trt <- factor(heat.plot$trt, levels = c("DMSO", "DDT"))  -->
+<!-- heat.plot$strain <- factor(heat.plot$strain, levels = c("N2", "BR5271", "BR5270"))  -->
+
+<!-- strain.labs = c("Control", "Non-agg", "Agg") -->
+<!-- names(strain.labs) <- c("N2", "BR5271", "BR5270") -->
+
+<!-- heat.plot %>%  -->
+<!--     ggplot(aes(x = rep, y = metabolite)) + -->
+<!--     geom_tile(aes(fill = intensity), color = "white") + -->
+<!--     theme_bw() + -->
+<!--     facet_grid(~trt+strain, scales = "free_x", labeller = labeller(strain = strain.labs)) + -->
+<!--     scale_fill_gradient2(high = "red", low = "blue", mid = "white") + -->
+<!--     theme(strip.background = element_rect(color="black", fill="white", size=1.5, -->
+<!--                                           linetype="solid"), -->
+<!--           legend.position = "right") + -->
+<!--     labs(x = "", y = "", fill = "")  -->
+<!-- ``` -->
+_______________________________________________________________________________
